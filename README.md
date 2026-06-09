@@ -111,15 +111,31 @@ npm run dev
 
 ## 配置
 
-所有 AI 配置也可以在浏览器的设置面板中设置。在浏览器中输入的值存储在当前浏览器的 `localStorage` 中，优先级高于环境变量。
+所有 AI 配置也可以在浏览器的设置面板中设置。在浏览器中输入的值存储在当前浏览器的 `localStorage` 中，优先级高于环境变量。如果服务端已经挂载 Hermes / Codex 的登录态，则页面里的 Base URL、API Key、模型名称也可以留空，后端会自动复用 Codex 登录态。
 
 `MEDKIT_PORT` 仅影响 Docker Compose 的宿主机端口映射。`PORT` 和 `DB_PATH` 用于源码 / 非 Docker 方式运行。
 
+现在后端支持两种 AI 接入方式：
+- `openai-compatible`：传统 OpenAI 兼容接口，需要 `AI_API_KEY`
+- `openai-codex`：复用 Hermes / Codex 的登录态，读取 `~/.hermes/auth.json`，不需要单独填写 `AI_API_KEY`
+
+如果你用 Docker 部署并想复用 Hermes 的 Codex 登录态：
+- 把 `AI_PROVIDER` 设为 `openai-codex`
+- 把 `AI_BASE_URL` 设为 `https://chatgpt.com/backend-api/codex`
+- 把 `AI_MODEL` 设为你的 Codex 可用模型，例如 `gpt-5.4`
+- `docker-compose.yml` 已默认挂载宿主机 `${HOME}/.hermes` 到容器 `/root/.hermes`
+- 如有自定义路径，可额外设置 `HERMES_HOME` / `HERMES_AUTH_PATH`
+
+如果你已经使用默认的 `docker-compose.yml` 挂载了 `${HOME}/.hermes`，并且宿主机执行过 `hermes auth` / `hermes auth add openai-codex`，那么浏览器设置里的 Base URL、API Key、模型名称都可以留空，Open MedKit 会自动走 Codex 登录态。
+
 | 环境变量 | 默认值 | 说明 |
 |---|---|---|
-| `AI_API_KEY` | — | 兼容 OpenAI 格式的 API Key |
+| `AI_PROVIDER` | `openai-compatible` | AI 提供方模式：`openai-compatible` 或 `openai-codex` |
+| `AI_API_KEY` | — | OpenAI 兼容接口使用的 API Key；`openai-codex` 模式下可留空 |
 | `AI_BASE_URL` | `https://api.openai.com` | API 基础 URL |
 | `AI_MODEL` | `gpt-4o-mini` | 模型名称 |
+| `HERMES_HOME` | `${HOME}/.hermes` | Docker 挂载 Hermes 登录态时使用的宿主机目录 |
+| `HERMES_AUTH_PATH` | `/root/.hermes/auth.json` | 容器内 Hermes Codex 凭据文件路径 |
 | `MEDKIT_PORT` | `3000` | `docker compose` 暴露的宿主机端口 |
 | `PORT` | `3000` | 源码运行时的服务端口（不使用 Docker） |
 | `DB_PATH` | `./data/medicine.db` | 源码运行时的 SQLite 数据库路径（不使用 Docker） |

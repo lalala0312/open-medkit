@@ -1709,7 +1709,7 @@ export function SettingsModal({
                           onChange={(event) =>
                             setForm((current) => ({ ...current, aiModel: event.target.value }))
                           }
-                          placeholder="gpt-4o-mini"
+                          placeholder="例如 gpt-5.4"
                           className={inputClass}
                         />
                       </div>
@@ -1723,7 +1723,7 @@ export function SettingsModal({
                         onChange={(event) =>
                           setForm((current) => ({ ...current, aiApiKey: event.target.value }))
                         }
-                        placeholder="留空使用服务端环境变量"
+                        placeholder="Hermes/Codex 模式可留空自动复用登录态"
                         className={inputClass}
                       />
                     </label>
@@ -1734,8 +1734,9 @@ export function SettingsModal({
                       className="bg-status-warn-bg/40 px-3 py-2.5 leading-[1.6]"
                     >
                       <p>
-                        留空时使用服务端环境变量。若在这里填写，AI Base URL、API Key 和模型名会保存在当前浏览器的
-                        localStorage 中，并在每次 AI 请求时随请求头发送给后端。
+                        留空时优先使用服务端默认配置；如果服务端已挂载 Hermes 的 Codex 登录态，也可以自动复用而不必单独填写
+                        API Key。若在这里填写，AI Base URL、API Key 和模型名会保存在当前浏览器的 localStorage 中，并在每次
+                        AI 请求时随请求头发送给后端，优先级高于环境变量。
                       </p>
                     </DismissibleNotice>
 

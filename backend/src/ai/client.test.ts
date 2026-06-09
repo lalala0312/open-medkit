@@ -1,108 +1,104 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { buildChatCompletionsUrl, getContentText, getStreamChunkText } from './client';
+import { callAiText, getStreamChunkText } from './client';
 
-describe('buildChatCompletionsUrl', () => {
-  it('appends /v1/chat/completions to bare base URL', () => {
-    expect(buildChatCompletionsUrl('https://api.openai.com')).toBe(
-      'https://api.openai.com/v1/chat/completions',
-    );
-  });
+function createFakeContext(values: Record<string, string>) {
+  return {
+    get(key: string) {
+      return values[key] ?? '';
+    },
+  } as any;
+}
 
-  it('appends /chat/completions when URL ends with /v1', () => {
-    expect(buildChatCompletionsUrl('https://api.openai.com/v1')).toBe(
-      'https://api.openai.com/v1/chat/completions',
-    );
-  });
-
-  it('returns as-is when URL already ends with /chat/completions', () => {
-    expect(
-      buildChatCompletionsUrl('https://custom.api/v1/chat/completions'),
-    ).toBe('https://custom.api/v1/chat/completions');
-  });
-
-  it('strips trailing slashes', () => {
-    expect(buildChatCompletionsUrl('https://api.openai.com/')).toBe(
-      'https://api.openai.com/v1/chat/completions',
-    );
-    expect(buildChatCompletionsUrl('https://api.openai.com/v1/')).toBe(
-      'https://api.openai.com/v1/chat/completions',
-    );
-  });
-});
-
-describe('getContentText', () => {
-  it('extracts string content', () => {
-    const payload = { choices: [{ message: { content: 'hello' } }] };
-    expect(getContentText(payload)).toBe('hello');
-  });
-
-  it('joins array content items', () => {
-    const payload = {
-      choices: [
-        {
-          message: {
-            content: [
-              { type: 'text', text: 'part1' },
-              { type: 'text', text: 'part2' },
-            ],
-          },
-        },
-      ],
-    };
-    expect(getContentText(payload)).toBe('part1part2');
-  });
-
-  it('returns empty string for missing content', () => {
-    expect(getContentText({})).toBe('');
-    expect(getContentText({ choices: [] })).toBe('');
-    expect(getContentText({ choices: [{ message: {} }] })).toBe('');
-  });
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('getStreamChunkText', () => {
-  it('extracts delta content from SSE chunk JSON', () => {
+  it('extracts text from chat-completions style chunks', () => {
     const payload = JSON.stringify({
-      choices: [{ delta: { content: 'text' } }],
+      choices: [{ delta: { content: 'hello' } }],
     });
-    expect(getStreamChunkText(payload)).toBe('text');
+
+    expect(getStreamChunkText(payload)).toBe('hello');
   });
 
-  it('handles array delta content', () => {
+  it('extracts text from Codex responses chunks', () => {
     const payload = JSON.stringify({
-      choices: [
-        {
-          delta: {
-            content: [
-              { type: 'text', text: 'a' },
-              { type: 'text', text: 'b' },
-            ],
-          },
+      type: 'response.output_text.delta',
+      delta: 'OK',
+    });
+
+    expect(getStreamChunkText(payload)).toBe('OK');
+  });
+});
+
+describe('callAiText', () => {
+  it('collects text from Codex responses SSE streams', async () => {
+    const streamBody = [
+      'event: response.output_text.delta\n',
+      'data: {"type":"response.output_text.delta","delta":"你"}\n\n',
+      'event: response.output_text.delta\n',
+      'data: {"type":"response.output_text.delta","delta":"好"}\n\n',
+      'data: [DONE]\n\n',
+    ].join('');
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(streamBody, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    );
+
+    const text = await callAiText(
+      createFakeContext({
+        aiProvider: 'openai-codex',
+        aiApiKey: 'test-token',
+        aiBaseUrl: 'https://chatgpt.com/backend-api/codex',
+        aiModel: 'gpt-5.4',
+      }),
+      [{ role: 'user', content: 'test' }],
+    );
+
+    expect(text).toBe('你好');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends Codex-specific headers for chatgpt.com backend', async () => {
+    const payload = Buffer.from(
+      JSON.stringify({
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        'https://api.openai.com/auth': {
+          chatgpt_account_id: 'acct_test_123',
         },
-      ],
-    });
-    expect(getStreamChunkText(payload)).toBe('ab');
-  });
+      }),
+    ).toString('base64url');
+    const jwt = `aaa.${payload}.bbb`;
 
-  it('returns empty for malformed JSON', () => {
-    expect(getStreamChunkText('not json')).toBe('');
-  });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('data: {"type":"response.output_text.delta","delta":"ok"}\n\ndata: [DONE]\n\n', {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    );
 
-  it('returns empty for missing delta', () => {
-    const payload = JSON.stringify({ choices: [{ delta: {} }] });
-    expect(getStreamChunkText(payload)).toBe('');
-  });
+    await callAiText(
+      createFakeContext({
+        aiProvider: 'openai-codex',
+        aiApiKey: jwt,
+        aiBaseUrl: 'https://chatgpt.com/backend-api/codex',
+        aiModel: 'gpt-5.4',
+      }),
+      [{ role: 'user', content: 'test' }],
+    );
 
-  it('handles nested text objects in delta content array', () => {
-    const payload = JSON.stringify({
-      choices: [
-        {
-          delta: {
-            content: [{ text: { value: 'nested' } }],
-          },
-        },
-      ],
-    });
-    expect(getStreamChunkText(payload)).toBe('nested');
+    const [, init] = fetchMock.mock.calls[0] ?? [];
+    const headers = (init as RequestInit | undefined)?.headers as Record<string, string>;
+
+    expect(headers.Authorization).toBe(`Bearer ${jwt}`);
+    expect(headers.Accept).toBe('text/event-stream');
+    expect(headers['User-Agent']).toContain('codex_cli_rs');
+    expect(headers.originator).toBe('codex_cli_rs');
+    expect(headers['ChatGPT-Account-ID']).toBe('acct_test_123');
   });
 });

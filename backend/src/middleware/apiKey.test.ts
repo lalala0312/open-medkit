@@ -1,7 +1,11 @@
+import { unlinkSync, writeFileSync } from 'node:fs';
+
 import { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { type AiEnv, apiKeyMiddleware } from './apiKey';
+
+const MISSING_AUTH_PATH = '/tmp/open-medkit-missing-auth.json';
 
 function createApp() {
   const app = new Hono<AiEnv>();
@@ -23,6 +27,8 @@ describe('apiKeyMiddleware', () => {
     delete process.env.AI_API_KEY;
     delete process.env.AI_BASE_URL;
     delete process.env.AI_MODEL;
+    delete process.env.AI_PROVIDER;
+    process.env.HERMES_AUTH_PATH = MISSING_AUTH_PATH;
   });
 
   afterEach(() => {
@@ -56,14 +62,14 @@ describe('apiKeyMiddleware', () => {
     expect(body.aiApiKey).toBe('header-key');
   });
 
-  it('env var takes priority over header', async () => {
+  it('header takes priority over env var', async () => {
     process.env.AI_API_KEY = 'env-key';
     const app = createApp();
     const res = await app.request('/test', {
       headers: { 'X-AI-Api-Key': 'header-key' },
     });
     const body = await res.json();
-    expect(body.aiApiKey).toBe('env-key');
+    expect(body.aiApiKey).toBe('header-key');
   });
 
   it('uses default base URL when neither env nor header is set', async () => {
@@ -99,6 +105,41 @@ describe('apiKeyMiddleware', () => {
     const res = await app.request('/test');
     const body = await res.json();
     expect(body.aiModel).toBe('gpt-4o-mini');
+  });
+
+  it('defaults to Codex when no AI config is provided but Hermes auth exists', async () => {
+    const authPath = '/tmp/open-medkit-codex-auth.json';
+    writeFileSync(authPath, JSON.stringify({ providers: { 'openai-codex': { tokens: {} } } }));
+    process.env.HERMES_AUTH_PATH = authPath;
+
+    const app = createApp();
+    const res = await app.request('/test');
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.aiApiKey).toBe('');
+    expect(body.aiBaseUrl).toBe('https://chatgpt.com/backend-api/codex');
+    expect(body.aiModel).toBe('gpt-5.4');
+
+    unlinkSync(authPath);
+  });
+
+  it('defaults to Codex when compose-style OpenAI defaults are present but Hermes auth exists', async () => {
+    const authPath = '/tmp/open-medkit-codex-auth-defaults.json';
+    writeFileSync(authPath, JSON.stringify({ providers: { 'openai-codex': { tokens: {} } } }));
+    process.env.HERMES_AUTH_PATH = authPath;
+    process.env.AI_PROVIDER = 'openai-compatible';
+    process.env.AI_BASE_URL = 'https://api.openai.com';
+    process.env.AI_MODEL = 'gpt-4o-mini';
+
+    const app = createApp();
+    const res = await app.request('/test');
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.aiApiKey).toBe('');
+    expect(body.aiBaseUrl).toBe('https://chatgpt.com/backend-api/codex');
+    expect(body.aiModel).toBe('gpt-5.4');
+
+    unlinkSync(authPath);
   });
 
   it('reads model from header', async () => {
