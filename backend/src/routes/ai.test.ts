@@ -74,6 +74,20 @@ describe('POST /api/ai/parse', () => {
     expect(res.status).toBe(400);
   });
 
+  it('allows Hermes Codex mode without explicit API key when Codex base URL is provided', async () => {
+    const app = createApp();
+    const res = await app.request('/api/ai/parse', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-AI-Base-Url': 'https://chatgpt.com/backend-api/codex',
+        'X-AI-Model': 'gpt-5.4',
+      },
+      body: JSON.stringify({ text: '布洛芬' }),
+    });
+    expect(res.status).toBe(200);
+  });
+
   it('returns 400 when text is empty', async () => {
     const app = createApp();
     const res = await app.request('/api/ai/parse', {

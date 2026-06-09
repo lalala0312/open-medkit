@@ -6,12 +6,15 @@ services:
       - "${MEDKIT_PORT:-3000}:3000"
     volumes:
       - medkit-data:/data
+      - ${HERMES_HOME:-$HOME/.hermes}:/root/.hermes
     environment:
       - AUTH_PASSWORD_HASH=${AUTH_PASSWORD_HASH:-}
       - AUTH_PASSWORD=${AUTH_PASSWORD:-}
+      - AI_PROVIDER=${AI_PROVIDER:-openai-compatible}
       - AI_API_KEY=${AI_API_KEY:-}
       - AI_BASE_URL=${AI_BASE_URL:-https://api.openai.com}
       - AI_MODEL=${AI_MODEL:-gpt-4o-mini}
+      - HERMES_AUTH_PATH=${HERMES_AUTH_PATH:-/root/.hermes/auth.json}
       - HTTP_PROXY=${HTTP_PROXY:-}
       - HTTPS_PROXY=${HTTPS_PROXY:-}
       - NO_PROXY=${NO_PROXY:-}

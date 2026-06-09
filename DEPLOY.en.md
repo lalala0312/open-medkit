@@ -23,11 +23,19 @@ AUTH_PASSWORD_HASH=
 # Or use plaintext for quick LAN deployment (not recommended for public access)
 # AUTH_PASSWORD=my-secret
 
-AI_API_KEY=sk-your-key-here
+AI_PROVIDER=openai-compatible
+AI_API_KEY=***
 AI_BASE_URL=https://api.openai.com   # or any OpenAI-compatible endpoint
 AI_MODEL=gpt-4o-mini
+# To reuse Hermes/Codex login instead of an API key:
+# AI_PROVIDER=openai-codex
+# AI_API_KEY=
+# AI_BASE_URL=https://chatgpt.com/backend-api/codex
+# AI_MODEL=gpt-5.4
+# HERMES_HOME=/Users/yourname/.hermes
+# HERMES_AUTH_PATH=/root/.hermes/auth.json
 MEDKIT_PORT=3000
-# HTTPS_PROXY can still use http://proxy-host:port here; that is the proxy protocol, not the target site's protocol.
+
 # HTTP_PROXY: use for HTTP targets
 # HTTP_PROXY=http://192.168.31.1:7890
 # HTTPS_PROXY: use for HTTPS targets
